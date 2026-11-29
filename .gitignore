@@ -8,3 +8,4 @@ data/*.csv
 data/*.zip
 models/*
 !models/.gitkeep
+AGENTS.md
