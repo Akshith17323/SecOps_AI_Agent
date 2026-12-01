@@ -9,3 +9,6 @@ data/*.zip
 models/*
 !models/.gitkeep
 AGENTS.md
+docs/issues.md
+docs/issues-archive.md
+docs/upcoming-features.md
