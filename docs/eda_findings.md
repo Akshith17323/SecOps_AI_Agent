@@ -120,7 +120,7 @@ In an automated Tier-1 SOC, the intrusion detection model must evaluate each flo
 
 ### Discovery 7: The Real Dataset Is 23.8k Signatures, Not 123k Flows
 * **Finding:** after dropping `id.orig_p` (which the model never sees), most rows are identical flows repeated many times:
-  * 123,117 raw rows collapse to **23,830 unique model-visible feature vectors**.
+  * 123,117 raw rows -> 122,782 after dropping contradictory labels -> **23,822 unique model-visible feature vectors**.
   * `DOS_SYN_Hping`: **94,659 rows → 57 unique signatures** (each repeated ~1,660 times).
   * `NMAP_FIN_SCAN`: 28 rows → **5 unique signatures**.
   * Other classes are close to unique (e.g. `Thing_Speak` 8,027 → 7,597).
@@ -149,18 +149,19 @@ The testbed was built so that a few rules reproduce most labels, without looking
 
 ## 4. Production Preprocessing Blueprint (Implemented)
 
-The single source of truth is **`src/preprocessing.py`**. Notebooks and the future inference path must import from it so training and serving cannot drift.
+The single source of truth is **`notebooks/03_data_cleaning.ipynb`**. It writes `data/processed/cleaned.parquet`, `train.parquet`, `test.parquet`, and `models/preprocessor.joblib`. Every later notebook and the Streamlit app loads those artifacts, so training and inference cannot drift.
 
 ```mermaid
 flowchart TD
     A[Raw RT-IoT2022: 123,117 flows x 84 cols] --> B[clean]
     B -->|drop Unnamed index, id.orig_p, bwd_URG_flag_count, 15 collinear cols| C[Sentinel + Target Layer]
     C -->|service '-' -> 'None', add Threat_Category & Is_Attack, drop conflicting labels| D[122,782 rows x 66 features]
-    D --> E{Evaluation mode}
-    E -->|dedupe=True| F[23,822 unique signatures, stratified holdout]
-    E -->|dedupe=False| G[All rows, grouped stratified holdout, no signature on both sides]
-    F --> H[SecOpsDataPreprocessor: fixed one-hot vocabulary -> 77 columns]
+    D --> E{Dedup on model-visible features}
+    D --> G[All flows, grouped stratified holdout]
+    E --> F[23,822 unique signatures, stratified holdout]
+    F --> H[SecOpsEncoder: fixed one-hot vocabulary -> 77 columns]
     G --> H
+    H --> I[data/processed/*.parquet + models/preprocessor.joblib]
 ```
 
 ### 4.1 Feature Removal Specification

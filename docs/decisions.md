@@ -40,8 +40,36 @@ Short log of agreed decisions. Newest last. Keep the latest 10-15 entries here a
 
 **Why:** identical feature vectors on both sides of a random split inflate every metric. Dedup is the strictest, simplest guarantee.
 
-**Known consequence (verified):** dedup collapses 123,117 rows to 23,822 unique signatures. `DOS_SYN_Hping` drops from 94,659 to 57 signatures, `NMAP_FIN_SCAN` to 5, `Metasploit_Brute_Force_SSH` to 35. A 20% holdout then has 11 DOS and 1 FIN test signatures, so rare-class scores will be very noisy.
+**Known consequence (verified):** dedup collapses 123,117 rows to 23,822 unique signatures (122,782 after dropping contradictory labels). `DOS_SYN_Hping` drops from 94,659 to 57 signatures, `NMAP_FIN_SCAN` to 5, `Metasploit_Brute_Force_SSH` to 35. A 20% holdout then has 11 DOS and 1 FIN test signatures, so rare-class scores will be very noisy.
 
 **My reasoning:** "dedup".
 
-**Revisit if:** the rare-class holdout is too small to report on, in which case switch the default to the grouped split, which keeps all 123k rows and still prevents leakage.
+**Revisit if:** the rare-class holdout is too small to report on, in which case switch the default to the grouped split, which keeps all 122k rows and still prevents leakage.
+
+---
+
+## 2026-12-04 — Cleaning lives in a notebook, artifacts on disk
+
+**Options:** (a) a reusable `src/preprocessing.py` module imported by every notebook; (b) a dedicated notebook that writes parquet + a joblib encoder, which everything else loads.
+
+**Decision:** (b). `notebooks/03_data_cleaning.ipynb` is the only place cleaning is implemented; `data/processed/*.parquet` and `models/preprocessor.joblib` are its outputs. A module was written first and removed.
+
+**Why:** the owner wants to step through and run each stage by hand, and a module hides the intermediate tables. Persisting the fitted encoder keeps the no-drift benefit that a shared module would have given: the app loads the same encoder instead of re-implementing it.
+
+**My reasoning:** "no on python files but I need ipynb notebooks".
+
+**Revisit if:** the Streamlit app needs the cleaning logic at inference time (not just the encoder), because then the notebook cannot be imported and either the logic gets duplicated in the app or a module comes back.
+
+---
+
+## 2026-12-04 — Encoder vocabulary fitted on all cleaned flows
+
+**Options:** (a) fit `proto`/`service` categories on the training split only; (b) fit them on all cleaned flows.
+
+**Decision:** (b), while the split itself stays train-only.
+
+**Why:** the category list is schema, not a statistic. `radius` appears in only 2 rows and landed entirely in the test split, so (a) gave 76 columns on one seed and 77 on another. The app's column order must not depend on a split seed.
+
+**My reasoning:** approved via "proceed with your suggestion".
+
+**Revisit if:** a future feature needs real statistics fitted on train (scaling, target encoding), which must stay train-only even though the vocabulary does not.
