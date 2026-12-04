@@ -91,7 +91,7 @@ Network telemetry mirrors the physical behavior of attacks versus legitimate sma
   * Backward packets (`bwd_pkts_tot`): **Identically 0**. The victim server's SYN-ACK is ignored, resulting in an entirely unidirectional forward flow.
 * **Legitimate Smart Devices (`Wipro_bulb`):**
   * Smart light bulbs maintain long-lived TCP keep-alive sessions with their cloud infrastructure.
-  * Duration: **$\sim 586.8$ seconds ($\sim 10$ minutes)**.
+  * Duration: **median $\sim 0.80$ seconds**, mean 586.8 seconds: a few long-lived sessions pull the mean far above the typical flow.
   * Bidirectional balance: Steady forward and backward packet exchange.
 * **Stealth Slowloris DDoS (`DDOS_Slowloris`):**
   * Designed to bypass volumetric rate limits by holding HTTP connections open with slow, periodic headers.
@@ -114,9 +114,30 @@ Network telemetry mirrors the physical behavior of attacks versus legitimate sma
 In an automated Tier-1 SOC, the intrusion detection model must evaluate each flow in **under 2 milliseconds (<2ms)**.
 * **Collinear Pairs:** 30 feature pairs showed Pearson correlations of $|r| \ge 0.98$.
   * `flow_duration` $\leftrightarrow$ `flow_iat.tot` ($r = 1.0000$) and `fwd_iat.tot` ($r = 0.9997$).
-  * Directional packet rates (`fwd_pkts_per_sec`, `bwd_pkts_per_sec`, `flow_pkts_per_sec`) were mathematically identical.
-  * Subflow packet counts duplicated total packet counts ($r = 1.0000$).
-* **Pruning Action:** Pruning 13 redundant mathematical derivatives reduces the feature matrix from **83 to ~42 clean features**, halving tree evaluation depth and matrix FLOPs.
+  * Directional packet rates (`fwd_pkts_per_sec`, `bwd_pkts_per_sec`, `flow_pkts_per_sec`) were mathematically identical ($r = 1.0000$).
+  * (`fwd_subflow_pkts` vs `fwd_pkts_tot` is **not** collinear, $r = 0.325$; the earlier note here was wrong.)
+* **Pruning Action:** drop one column per pair, always the later column, for a deterministic, reproducible rule. That removes **15** redundant columns (the earlier "13" count missed `bwd_pkts_payload.tot` and `flow_pkts_payload.tot`), leaving **64 numeric + 2 categorical = 66 base features**, or **77 encoded columns** after one-hot. Fewer columns means shallower tree evaluation per flow.
+
+### Discovery 7: The Real Dataset Is 23.8k Signatures, Not 123k Flows
+* **Finding:** after dropping `id.orig_p` (which the model never sees), most rows are identical flows repeated many times:
+  * 123,117 raw rows collapse to **23,830 unique model-visible feature vectors**.
+  * `DOS_SYN_Hping`: **94,659 rows → 57 unique signatures** (each repeated ~1,660 times).
+  * `NMAP_FIN_SCAN`: 28 rows → **5 unique signatures**.
+  * Other classes are close to unique (e.g. `Thing_Speak` 8,027 → 7,597).
+* **Why:** a SYN flood sends the same single-packet flow over and over; only the ephemeral source port differs, and that is removed as leakage.
+* **Consequence:** a random train/test split puts copies of the same flow on both sides and inflates every metric. Any evaluation must either deduplicate on model-visible features or group identical signatures onto one side. This is the single biggest methodological hazard in the dataset.
+
+### Discovery 8: Metadata Almost Defines the Label (Testbed Artifact)
+The testbed was built so that a few rules reproduce most labels, without looking at traffic shape:
+
+| Rule | Rows | Label purity |
+| :--- | :--- | :--- |
+| `id.resp_p == 21` | 94,665 | 99.99% `DOS_SYN_Hping` |
+| `service == mqtt` and `id.resp_p == 1883` | 4,132 | 100% `MQTT_Publish` |
+| `fwd_URG_flag_count > 0` | 2,006 | 100% `NMAP_XMAS_TREE_SCAN` |
+
+* **Risk:** accuracy and macro-F1 partly measure "did the model memorise port 21", not "does this traffic look like a flood".
+* **Decision (recorded in `docs/decisions.md`):** keep `id.resp_p` and `service` because they are legitimate telemetry and make the demo work, but report a without-them robustness number in Phase 3 so the artifact is visible instead of hidden.
 
 ### Discovery 6: Top Statistical Discriminators (ANOVA F-Test)
 * **`fwd_URG_flag_count` ($F = 5,520,840$):** Flawless mathematical indicator for NMAP XMAS tree scans (which activate URG, FIN, and PSH flags simultaneously).
@@ -126,27 +147,33 @@ In an automated Tier-1 SOC, the intrusion detection model must evaluate each flo
 
 ---
 
-## 4. Production Preprocessing Blueprint for Phase 3
+## 4. Production Preprocessing Blueprint (Implemented)
+
+The single source of truth is **`src/preprocessing.py`**. Notebooks and the future inference path must import from it so training and serving cannot drift.
 
 ```mermaid
 flowchart TD
-    A[Raw RT-IoT2022 Stream: 123,117 Flows x 84 Columns] --> B[Drop Zero-Variance & Leakage]
-    B -->|Remove bwd_URG_flag_count, id.orig_p| C[Clean Sentinels & Categoricals]
-    C -->|service '-' -> 'None', One-Hot proto & service| D[Prune 13 Collinear Derivatives]
-    D -->|Drop |r| >= 0.98 features to satisfy <2ms SLA| E[Log1p Volumetric Scaling]
-    E -->|np.log1p on duration, fwd_pkts, bwd_pkts| F[Clean 42-Feature Training Matrix]
+    A[Raw RT-IoT2022: 123,117 flows x 84 cols] --> B[clean]
+    B -->|drop Unnamed index, id.orig_p, bwd_URG_flag_count, 15 collinear cols| C[Sentinel + Target Layer]
+    C -->|service '-' -> 'None', add Threat_Category & Is_Attack, drop conflicting labels| D[122,782 rows x 66 features]
+    D --> E{Evaluation mode}
+    E -->|dedupe=True| F[23,822 unique signatures, stratified holdout]
+    E -->|dedupe=False| G[All rows, grouped stratified holdout, no signature on both sides]
+    F --> H[SecOpsDataPreprocessor: fixed one-hot vocabulary -> 77 columns]
+    G --> H
 ```
 
 ### 4.1 Feature Removal Specification
 1. **Zero-Variance:** `bwd_URG_flag_count` ($\sigma = 0$).
-2. **Data Leakage:** `id.orig_p` (ephemeral client port).
-3. **Collinear Redundancies ($|r| \ge 0.98$):**
+2. **Data Leakage:** `id.orig_p` (ephemeral client port) and the CSV index column.
+3. **Collinear Redundancies ($|r| \ge 0.98$, 15 columns):**
    * `flow_iat.tot`, `fwd_iat.tot`, `flow_iat.max`, `flow_iat.std`
    * `idle.tot`, `idle.max`, `idle.avg`
    * `bwd_pkts_per_sec`, `flow_pkts_per_sec`, `payload_bytes_per_second`
    * `bwd_data_pkts_tot`, `bwd_header_size_tot`, `bwd_bulk_packets`
+   * `bwd_pkts_payload.tot`, `flow_pkts_payload.tot`
 
 ### 4.2 Encoding & Scaling Specification
-* **Categorical Encoding:** One-Hot Encoding on `proto` (3 categories: `tcp`, `udp`, `icmp`) and `service` (top services + `'None'`).
-* **Non-Linear Transformations:** Apply `np.log1p(x)` on `flow_duration`, `fwd_pkts_tot`, and `bwd_pkts_tot` to normalize extreme right-skewness spanning 9 orders of magnitude.
-* **Validation Strategy:** Stratified 5-Fold Cross-Validation (preserving rare class ratios) with cost-sensitive class weights in XGBoost and Random Forest.
+* **Categorical Encoding:** fixed-vocabulary one-hot on `proto` (3) and `service` (10, including `'None'`). Unseen values at inference become an all-zero block instead of an error.
+* **Scaling:** none. Tree models do not need `log1p` or scaling; add either inside a model pipeline only if a linear or neural model is tried.
+* **Validation Strategy:** stratified holdout *with no identical flow on both sides*, cost-sensitive class weights, and per-class precision-recall for `NMAP_FIN_SCAN` (5 signatures) and `Metasploit_Brute_Force_SSH` (35).
