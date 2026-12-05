@@ -73,3 +73,17 @@ Short log of agreed decisions. Newest last. Keep the latest 10-15 entries here a
 **My reasoning:** approved via "proceed with your suggestion".
 
 **Revisit if:** a future feature needs real statistics fitted on train (scaling, target encoding), which must stay train-only even though the vocabulary does not.
+
+---
+
+## 2026-12-05 — Logistic Regression baseline benchmark (Option B)
+
+**Options:** (a) single `class_weight="balanced"` 12-class model; (b) compare unweighted vs `class_weight="balanced"` on 12-class `Attack_type`, plus derived 5-class/binary views and a dedicated binary `Is_Attack` model; (c) add `log1p` feature transforms.
+
+**Decision:** (b), inside `notebooks/04_baseline_model.ipynb`, using `StandardScaler` + `LogisticRegression` in a scikit-learn `Pipeline`, saved to `models/baseline_logreg.joblib`.
+
+**Why:** establishes a linear floor before tree models, quantifies the precision/recall trade-off of `class_weight="balanced"` on rare classes, and tests whether deriving `Is_Attack` from 12-class predictions matches a dedicated binary model.
+
+**My reasoning:** "plus a 12 class and is attack, the classes are unbalanced, if all the classes are like TP or FP it was messed up" and scaling "so the feature number does not affect the model importance for that feature".
+
+**Revisit if:** we move straight to XGBoost/Random Forest and retire the linear baseline.
