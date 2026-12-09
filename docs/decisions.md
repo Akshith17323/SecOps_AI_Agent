@@ -80,10 +80,24 @@ Short log of agreed decisions. Newest last. Keep the latest 10-15 entries here a
 
 **Options:** (a) single `class_weight="balanced"` 12-class model; (b) compare unweighted vs `class_weight="balanced"` on 12-class `Attack_type`, plus derived 5-class/binary views and a dedicated binary `Is_Attack` model; (c) add `log1p` feature transforms.
 
-**Decision:** (b), inside `notebooks/04_baseline_model.ipynb`, using `StandardScaler` + `LogisticRegression` in a scikit-learn `Pipeline`, saved to `models/baseline_logreg.joblib`.
+**Decision:** (b), inside `models/1_linear_regression_baseline.ipynb`, using `StandardScaler` + `LogisticRegression` in a scikit-learn `Pipeline`, saved to `models/baseline_logreg.joblib`.
 
 **Why:** establishes a linear floor before tree models, quantifies the precision/recall trade-off of `class_weight="balanced"` on rare classes, and tests whether deriving `Is_Attack` from 12-class predictions matches a dedicated binary model.
 
 **My reasoning:** "plus a 12 class and is attack, the classes are unbalanced, if all the classes are like TP or FP it was messed up" and scaling "so the feature number does not affect the model importance for that feature".
 
 **Revisit if:** we move straight to XGBoost/Random Forest and retire the linear baseline.
+
+---
+
+## 2026-12-09 — Single decision tree baseline (Option A)
+
+**Options:** (a) one untuned decision tree; (b) Random Forest.
+
+**Decision:** (a), in `models/2_decision_tree.ipynb`, separate from logistic regression. Use the same 12-class split and compare macro-F1, per-class precision and recall with support, and single-row prediction latency.
+
+**Why:** measure what a single nonlinear model adds before testing an ensemble.
+
+**My reasoning:** "lets try withbaseline decision trees"; compare "precison, recal" per class and "split the each model int seprate notebooks".
+
+**Revisit if:** the tree improves macro-F1 but misses more rare attacks, or it relies too heavily on port and service.
