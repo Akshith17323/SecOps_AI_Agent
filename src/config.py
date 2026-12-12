@@ -41,5 +41,4 @@ def ensure_dataset() -> str:
         raise
 
 
-# Ensure dataset exists and export path
-DATASET_FILE = ensure_dataset()
+# Call ensure_dataset() explicitly at the entry point when the CSV is needed.
