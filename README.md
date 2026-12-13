@@ -42,10 +42,7 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Verify Dataset Setup
-The configuration script automatically resolves the local dataset or downloads it directly from UCI on first run:
-```bash
-python3 src/config.py
-```
+### 2. Dataset Setup
+No setup step. If `data/RT_IOT2022.csv` is missing, `notebooks/01_data_loading.ipynb` downloads it from UCI (dataset ID 942) on its first run and saves it there.
 
 
