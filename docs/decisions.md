@@ -50,6 +50,8 @@ Short log of agreed decisions. Newest last. Keep the latest 10-15 entries here a
 
 ## 2026-12-04 — Cleaning lives in a notebook, artifacts on disk
 
+> **Superseded 2026-12-15** — see the entry at the end of this file. The notebook is still the place to step through the stages, but the logic moved to `src/preprocessing.py` because the pickled encoder could not be loaded outside a notebook.
+
 **Options:** (a) a reusable `src/preprocessing.py` module imported by every notebook; (b) a dedicated notebook that writes parquet + a joblib encoder, which everything else loads.
 
 **Decision:** (b). `notebooks/03_data_cleaning.ipynb` is the only place cleaning is implemented; `data/processed/*.parquet` and `models/preprocessor.joblib` are its outputs. A module was written first and removed.
@@ -101,3 +103,23 @@ Short log of agreed decisions. Newest last. Keep the latest 10-15 entries here a
 **My reasoning:** "lets try withbaseline decision trees"; compare "precison, recal" per class and "split the each model int seprate notebooks".
 
 **Revisit if:** the tree improves macro-F1 but misses more rare attacks, or it relies too heavily on port and service.
+
+---
+
+## 2026-12-15 — Cleaning logic moves to `src/preprocessing.py`, notebook 03 steps through it
+
+**Trigger:** the 2026-12-04 entry above named its own revisit condition — *"the Streamlit app needs to load the encoder, because then the notebook cannot be imported."* That is now true, and it was verified failing: `joblib.load("models/preprocessor.joblib")` from a plain `venv/bin/python` raises `AttributeError: module '__main__' has no attribute 'SecOpsEncoder'`.
+
+**Options:** (a) move the whole cleaning contract (schema, steps, encoder, artifact writer) to `src/preprocessing.py`, keep notebook 03 as a step-by-step view of it; (b) move only `SecOpsEncoder` to a module and leave the rest in the notebook, with training notebooks failing with an instruction to run notebook 03; (c) commit the parquet/joblib artifacts to git.
+
+**Decision:** (a). Notebook 03 keeps every markdown cell and every displayed table; each code cell calls one `src.preprocessing` function. `build_artifacts()` / `python -m src.preprocessing` runs the same steps end to end, and `load_artifacts()` builds them on first use if they are missing, so a fresh clone needs no manual step. `src/config.py` is no longer dead code — it owns the paths and the UCI fetch.
+
+**Why:** (b) leaves a fresh clone unable to train without a manual run, which is the friction being removed; (c) puts stale binaries in git and does not fix the unpicklable class.
+
+**Verified before/after:** rebuilt artifacts are byte-identical to the pre-refactor ones (`cleaned`/`train`/`test` parquet `.equals()` → True, encoded matrices `np.array_equal` → True, same 77 columns and dtype). `models/baseline_logreg.joblib` still loads against the new matrix.
+
+**Also fixed while moving the encoder** (both already in `docs/issues.md`): `service == "-"` is now normalised inside `transform()` instead of only at cleaning time, the one-hot block is aligned without an index join, and non-finite values are rejected instead of silently trained on.
+
+**My reasoning:** "option A", with a fresh clone that "auto-builds" the artifacts rather than failing.
+
+**Revisit if:** the notebook and the module drift because someone edits cleaning logic in the notebook — the rule is that no logic lives in notebook 03, only calls and display.

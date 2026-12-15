@@ -43,6 +43,15 @@ pip install -r requirements.txt
 ```
 
 ### 2. Dataset Setup
-No setup step. If `data/RT_IOT2022.csv` is missing, `notebooks/01_data_loading.ipynb` downloads it from UCI (dataset ID 942) on its first run and saves it there.
+No setup step. If `data/RT_IOT2022.csv` is missing it is fetched from UCI (dataset ID 942) on first use.
+
+### 3. Training Data & Preprocessor
+Also no setup step. `data/processed/*.parquet` and `models/preprocessor.joblib` are build outputs and are not committed, but any entry point that needs them builds them on first run — the model notebooks do it automatically, and headlessly:
+
+```bash
+python -m src.preprocessing    # rebuild data/processed/*.parquet + models/preprocessor.joblib
+```
+
+The cleaning contract (feature schema, splits, encoder) lives in `src/preprocessing.py`. `notebooks/03_data_cleaning.ipynb` steps through the same functions one cell at a time if you want to watch each stage.
 
 
