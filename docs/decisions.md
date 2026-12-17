@@ -82,7 +82,7 @@ Short log of agreed decisions. Newest last. Keep the latest 10-15 entries here a
 
 **Options:** (a) single `class_weight="balanced"` 12-class model; (b) compare unweighted vs `class_weight="balanced"` on 12-class `Attack_type`, plus derived 5-class/binary views and a dedicated binary `Is_Attack` model; (c) add `log1p` feature transforms.
 
-**Decision:** (b), inside `models/1_linear_regression_baseline.ipynb`, using `StandardScaler` + `LogisticRegression` in a scikit-learn `Pipeline`, saved to `models/baseline_logreg.joblib`.
+**Decision:** (b), inside `models/1_logistic_regression_baseline.ipynb`, using `StandardScaler` + `LogisticRegression` in a scikit-learn `Pipeline`, saved to `models/baseline_logreg.joblib`.
 
 **Why:** establishes a linear floor before tree models, quantifies the precision/recall trade-off of `class_weight="balanced"` on rare classes, and tests whether deriving `Is_Attack` from 12-class predictions matches a dedicated binary model.
 

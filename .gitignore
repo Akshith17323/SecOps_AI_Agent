@@ -10,7 +10,7 @@ data/*.zip
 data/processed/
 models/*
 !models/.gitkeep
-!models/1_linear_regression_baseline.ipynb
+!models/1_logistic_regression_baseline.ipynb
 !models/2_decision_tree.ipynb
 AGENTS.md
 docs/issues.md
