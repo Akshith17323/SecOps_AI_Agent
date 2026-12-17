@@ -13,6 +13,9 @@ models/*
 !models/1_logistic_regression_baseline.ipynb
 !models/2_decision_tree.ipynb
 AGENTS.md
+CLAUDE.md
 docs/issues.md
 docs/issues-archive.md
 docs/upcoming-features.md
+docs/decisions.md
+docs/decisions-archive.md
