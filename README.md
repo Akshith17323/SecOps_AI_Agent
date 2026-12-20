@@ -54,4 +54,47 @@ python -m src.preprocessing    # rebuild data/processed/*.parquet + models/prepr
 
 The cleaning contract (feature schema, splits, encoder) lives in `src/preprocessing.py`. `notebooks/03_data_cleaning.ipynb` steps through the same functions one cell at a time if you want to watch each stage.
 
+### 4. Running Notebooks
+
+If you run from a terminal, activate the virtualenv first:
+
+```bash
+source venv/bin/activate
+jupyter lab    # optional: launch JupyterLab in the browser
+```
+
+In an IDE notebook editor, select `venv/bin/python` as the notebook's Python environment/kernel. In **Orca IDE**, the notebook environment picker only auto-detects `.venv` or `.conda` folders — this repo uses `venv/` — so choose **Use another Python** and select:
+
+```text
+<repo-root>/venv/bin/python
+```
+
+**Orca gotcha:** Orca may create or pick a repo-root `.venv/` that contains only `ipykernel` and not the project packages. If the notebook fails with `ModuleNotFoundError: No module named 'pandas'` (or `sklearn`/`pyarrow`), you are running in that empty `.venv`, not `venv/`. Check the interpreter with:
+
+```python
+import sys; print(sys.executable)
+```
+
+If it points to `.venv`, either install the project dependencies into it and restart the kernel:
+
+```bash
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+or switch the notebook to `venv/bin/python`. Then restart the kernel and click **Run All**.
+
+Run each notebook top to bottom. Every notebook finds the repo root on its own and builds `data/processed/*.parquet` + `models/preprocessor.joblib` on first use if they are missing.
+
+| Notebook | Purpose |
+| --- | --- |
+| `notebooks/01_data_loading.ipynb` | Fetch/load the RT-IoT2022 dataset |
+| `notebooks/02_exploratory_data_analysis.ipynb` | Exploratory data analysis |
+| `notebooks/03_data_cleaning.ipynb` | Step-by-step cleaning using `src/preprocessing.py` |
+| `models/1_logistic_regression_baseline.ipynb` | Logistic regression baselines (12-class, 5-class, binary) |
+| `models/2_decision_tree.ipynb` | Single decision tree baseline |
+| `feature_selection/forward_selection.ipynb` | Forward feature selection (~2 min); writes `feature_selection/results/forward_*.csv/json` |
+| `feature_selection/backward_elimination.ipynb` | Backward elimination (~3 min); writes `feature_selection/results/backward_*.csv/json` |
+
+Run the two feature-selection notebooks one at a time: each uses up to 10 parallel workers.
+
 
