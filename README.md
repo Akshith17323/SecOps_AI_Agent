@@ -94,6 +94,7 @@ Run each notebook top to bottom. Every notebook finds the repo root on its own a
 | `models/2_decision_tree.ipynb` | Single decision tree baseline |
 | `feature_selection/forward_selection.ipynb` | Forward feature selection (~2 min); writes `feature_selection/results/forward_*.csv/json` |
 | `feature_selection/backward_elimination.ipynb` | Backward elimination (~3 min); writes `feature_selection/results/backward_*.csv/json` |
+| `feature_selection/benchmark.ipynb` | Held-out test benchmark of the candidate feature sets; writes `feature_selection/results/benchmark.json` |
 
 Run the two feature-selection notebooks one at a time: each uses up to 10 parallel workers.
 
