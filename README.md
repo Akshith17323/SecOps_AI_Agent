@@ -92,6 +92,7 @@ Run each notebook top to bottom. Every notebook finds the repo root on its own a
 | `notebooks/03_data_cleaning.ipynb` | Step-by-step cleaning using `src/preprocessing.py` |
 | `models/1_logistic_regression_baseline.ipynb` | Logistic regression baselines (12-class, 5-class, binary) |
 | `models/2_decision_tree.ipynb` | Single decision tree baseline |
+| `models/3_xgboost.ipynb` | XGBoost on the 23-feature intersection vs all 66 features |
 | `feature_selection/forward_selection.ipynb` | Forward feature selection (~2 min); writes `feature_selection/results/forward_*.csv/json` |
 | `feature_selection/backward_elimination.ipynb` | Backward elimination (~3 min); writes `feature_selection/results/backward_*.csv/json` |
 | `feature_selection/benchmark.ipynb` | Held-out test benchmark of the candidate feature sets; writes `feature_selection/results/benchmark.json` |
