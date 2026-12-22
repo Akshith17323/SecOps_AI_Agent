@@ -12,6 +12,7 @@ models/*
 !models/.gitkeep
 !models/1_logistic_regression_baseline.ipynb
 !models/2_decision_tree.ipynb
+!models/3_xgboost.ipynb
 AGENTS.md
 CLAUDE.md
 docs/issues.md
