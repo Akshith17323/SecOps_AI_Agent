@@ -10,7 +10,7 @@ Modern enterprise and IoT networks generate massive volumes of telemetry and sec
 
 This system provides an end-to-end autonomous **Security Operations Center (SOC) Incident Response Agent**:
 
-1. **Perception Layer (ML Intrusion Detector):** A high-speed multi-class classifier trained on IoT network flow telemetry (83 features) to detect attack signatures in under 2ms.
+1. **Perception Layer (ML Intrusion Detector):** A high-speed multi-class classifier trained on IoT network flow telemetry (66 base features → 77 encoded columns) to detect attack signatures in under 2ms.
 2. **Cognitive Layer (Autonomous SOAR Agent):** An LLM-powered agent that triages alerts, computes threat severity and blast radius, executes automated mitigation tools (`block_ip`, `isolate_port`), and generates audit-ready post-mortem incident reports.
 3. **Operations Console (Interactive Dashboard):** A real-time web console for security operators to monitor live traffic streams, simulate attacks, and supervise automated actions.
 
@@ -21,7 +21,7 @@ This system provides an end-to-end autonomous **Security Operations Center (SOC)
 * **Dataset:** RT-IoT2022 (Real-Time Internet of Things 2022)
 * **Source:** [UCI Machine Learning Repository (Dataset ID: 942)](https://archive.ics.uci.edu/dataset/942/rt-iot2022)
 * **Storage Location:** `data/RT_IOT2022.csv` (automatically fetched via `ucimlrepo` if absent)
-* **Dimensions:** 123,117 network flow records across 83 numerical features.
+* **Dimensions:** 123,117 network flow records across 85 raw columns (66 base features → 77 encoded columns after cleaning).
 * **Target Classes (12 Verified Types):**
   * **DoS / DDoS Attacks:** `DOS_SYN_Hping`, `DDOS_Slowloris`
   * **Reconnaissance & Port Scans:** `NMAP_UDP_SCAN`, `NMAP_XMAS_TREE_SCAN`, `NMAP_OS_DETECTION`, `NMAP_TCP_scan`, `NMAP_FIN_SCAN`
