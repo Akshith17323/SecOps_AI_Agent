@@ -171,15 +171,14 @@ def drop_contradictory(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]
     return frame.loc[~conflict_mask].reset_index(drop=True), report
 
 
-def deduplicate(flows: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+def deduplicate(flows: pd.DataFrame) -> pd.DataFrame:
     """Collapse repeated flows to one row per distinct signature.
 
     A SYN flood is the same single-packet flow sent over and over, and the only field
     that differed was the ephemeral source port we dropped as leakage. Keeping every
     copy and splitting randomly would put copies of training flows in the test set.
     """
-    signatures = flows.drop_duplicates(subset=model_features(flows), keep="first").reset_index(drop=True)
-    return flows, signatures
+    return flows.drop_duplicates(subset=model_features(flows), keep="first").reset_index(drop=True)
 
 
 def shape_by_class(flows: pd.DataFrame, signatures: pd.DataFrame) -> pd.DataFrame:
@@ -298,7 +297,14 @@ def validate_encoding(encoder: SecOpsEncoder, train: pd.DataFrame, X_train: pd.D
         raise AssertionError("batch of one (live alert) has the wrong shape")
 
 
-def save_artifacts(flows: pd.DataFrame, train: pd.DataFrame, test: pd.DataFrame, encoder: SecOpsEncoder, raw_rows: int | None = None) -> dict:
+def save_artifacts(
+    flows: pd.DataFrame,
+    train: pd.DataFrame,
+    test: pd.DataFrame,
+    encoder: SecOpsEncoder,
+    raw_rows: int | None = None,
+    signatures: pd.DataFrame | None = None,
+) -> dict:
     """Write the parquet files and the encoder bundle, and return the bundle."""
     if type(encoder).__module__ == "__main__":
         raise RuntimeError(
@@ -306,9 +312,12 @@ def save_artifacts(flows: pd.DataFrame, train: pd.DataFrame, test: pd.DataFrame,
             "the process that wrote it. Import src.preprocessing instead of executing it."
         )
     validate_encoding(encoder, train, encoder.transform(train), encoder.transform(test))
+    CLEANED_PATH.parent.mkdir(parents=True, exist_ok=True)
+    PREPROCESSOR_PATH.parent.mkdir(parents=True, exist_ok=True)
     flows.to_parquet(CLEANED_PATH, index=False)
     train.to_parquet(TRAIN_PATH, index=False)
     test.to_parquet(TEST_PATH, index=False)
+    sig_count = len(signatures) if signatures is not None else len(deduplicate(flows))
     bundle = {
         "encoder": encoder,
         "features": model_features(flows),
@@ -320,7 +329,7 @@ def save_artifacts(flows: pd.DataFrame, train: pd.DataFrame, test: pd.DataFrame,
         "source_rows": {
             "raw": raw_rows,
             "flows": len(flows),
-            "signatures": len(flows.drop_duplicates(subset=model_features(flows), keep="first")),
+            "signatures": sig_count,
             "train": len(train),
             "test": len(test),
         },
@@ -335,19 +344,18 @@ def build_artifacts(verbose: bool = True) -> Artifacts:
     This is what a fresh clone runs, and what notebook 03 steps through cell by cell.
     """
     raw = load_raw()
-    df = apply_contract(raw)
-    df, contradictions = drop_contradictory(df)
-    flows, signatures = deduplicate(df)
+    flows = apply_contract(raw)
+    flows, contradictions = drop_contradictory(flows)
+    signatures = deduplicate(flows)
     train, test = dedup_split(signatures)
 
     encoder = SecOpsEncoder().fit(flows)
-    X_train, X_test = encoder.transform(train), encoder.transform(test)
-    bundle = save_artifacts(flows, train, test, encoder, raw_rows=len(raw))
+    bundle = save_artifacts(flows, train, test, encoder, raw_rows=len(raw), signatures=signatures)
 
     if verbose:
         logger.info(
             "Built %s flows -> %s signatures, train %s / test %s, %s encoded columns",
-            f"{len(flows):,}", f"{len(signatures):,}", f"{len(train):,}", f"{len(test):,}", X_train.shape[1],
+            f"{len(flows):,}", f"{len(signatures):,}", f"{len(train):,}", f"{len(test):,}", len(encoder.columns_),
         )
         if not contradictions.empty:
             logger.info(
@@ -357,12 +365,14 @@ def build_artifacts(verbose: bool = True) -> Artifacts:
     return Artifacts(bundle=bundle, encoder=encoder, train=train, test=test)
 
 
-def staleness_reason() -> str | None:
+def staleness_reason(bundle: dict | None = None) -> str | None:
     """Why the on-disk artifacts might not match the code, or None if they look current."""
     if not all(p.exists() for p in (CLEANED_PATH, TRAIN_PATH, TEST_PATH, PREPROCESSOR_PATH)):
         return "artifacts missing"
     try:
-        created = datetime.fromisoformat(joblib.load(PREPROCESSOR_PATH)["created_utc"]).timestamp()
+        if bundle is None:
+            bundle = joblib.load(PREPROCESSOR_PATH)
+        created = datetime.fromisoformat(bundle["created_utc"]).timestamp()
     except (OSError, KeyError, ValueError) as exc:
         return f"unreadable preprocessor bundle ({exc})"
     newer = [p.name for p in (Path(__file__), Path(DATASET_PATH)) if p.exists() and p.stat().st_mtime > created]
@@ -371,19 +381,25 @@ def staleness_reason() -> str | None:
 
 def load_artifacts(auto_build: bool = True) -> Artifacts:
     """Load the split and fitted encoder, building them first if this is a fresh clone."""
-    reason = staleness_reason()
-    if reason is not None and reason != "artifacts missing":
-        logger.warning("Artifacts may be stale: %s", reason)
-    if reason == "artifacts missing":
+    if not all(p.exists() for p in (CLEANED_PATH, TRAIN_PATH, TEST_PATH, PREPROCESSOR_PATH)):
         if not auto_build:
             raise FileNotFoundError(
                 f"Missing {PREPROCESSOR_PATH.name} or the processed parquet files. "
                 "Run `python -m src.preprocessing` or notebook 03 first."
             )
         logger.info("Artifacts not found, building them from %s", DATASET_PATH)
-        build_artifacts()
+        return build_artifacts()
 
-    bundle = joblib.load(PREPROCESSOR_PATH)
+    try:
+        bundle = joblib.load(PREPROCESSOR_PATH)
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(
+            f"Unreadable preprocessor bundle ({exc}); rebuild with `python -m src.preprocessing`"
+        ) from exc
+    reason = staleness_reason(bundle)
+    if reason is not None:
+        logger.warning("Artifacts may be stale: %s", reason)
+
     encoder = bundle["encoder"]
     if not isinstance(encoder, SecOpsEncoder):
         raise TypeError(
