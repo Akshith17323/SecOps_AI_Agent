@@ -94,10 +94,26 @@ Run each notebook top to bottom. Every notebook finds the repo root on its own a
 | `models/2_decision_tree.ipynb` | Single decision tree baseline |
 | `models/3_xgboost.ipynb` | XGBoost on the 23-feature intersection vs all 66 features |
 | `models/4_random_forest.ipynb` | Random Forest on the same feature sets, plus a 30-tree SLA-fit variant and a bounded grid search |
+| `models/5_voting_ensemble.ipynb` | Soft-voting ensemble (XGBoost 23 + RF 23 30-tree), latency and raw-row cost; writes `models/voting_23.joblib` |
+| `models/6_cross_validation.ipynb` | Repeated 5-fold CV, rare-class weighting check, port/service ablation, calibration; writes `models/metrics.json` |
 | `feature_selection/forward_selection.ipynb` | Forward feature selection (~2 min); writes `feature_selection/results/forward_*.csv/json` |
 | `feature_selection/backward_elimination.ipynb` | Backward elimination (~3 min); writes `feature_selection/results/backward_*.csv/json` |
 | `feature_selection/benchmark.ipynb` | Held-out test benchmark of the candidate feature sets; writes `feature_selection/results/benchmark.json` |
 
 Run the two feature-selection notebooks one at a time: each uses up to 10 parallel workers.
+
+### 5. Inference Entry Point
+
+The app loads the production model through `src/inference.py` instead of rebuilding preprocessing or voting:
+
+```python
+from src.inference import load_predictor
+
+predictor = load_predictor()        # encoder from src.preprocessing + models/voting_23.joblib
+labels = predictor.predict(raw_flows)     # raw rows -> 12-class Attack_type labels
+proba = predictor.predict_proba(raw_flows)  # rows x 12 aligned to predictor.classes
+```
+
+`models/voting_23.joblib` is a build output of `models/5_voting_ensemble.ipynb`. Raw single-row encoding costs ~2.35 ms, while model inference is ~0.94 ms per flow (6.3 µs/flow batched); the app should encode flows in batches to stay under the 2 ms per-flow SLA.
 
 
