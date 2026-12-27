@@ -1,0 +1,159 @@
+{
+  "schema": 1,
+  "created_utc": "2026-12-27T03:11:45+00:00",
+  "git_commit": "426aa48",
+  "preprocessor_created_utc": "2026-12-27T03:05:00+00:00",
+  "bundle_created_utc": "2026-12-27T03:08:16+00:00",
+  "production_bundle": "models/voting_23.joblib",
+  "features": [
+    "id.resp_p",
+    "service",
+    "fwd_header_size_min",
+    "fwd_header_size_max",
+    "bwd_header_size_min",
+    "bwd_header_size_max",
+    "fwd_PSH_flag_count",
+    "fwd_URG_flag_count",
+    "flow_CWR_flag_count",
+    "flow_ECE_flag_count",
+    "fwd_pkts_payload.min",
+    "bwd_pkts_payload.max",
+    "flow_pkts_payload.min",
+    "flow_pkts_payload.max",
+    "fwd_iat.std",
+    "fwd_bulk_bytes",
+    "fwd_bulk_packets",
+    "bwd_bulk_rate",
+    "active.max",
+    "active.avg",
+    "active.std",
+    "idle.min",
+    "fwd_last_window_size"
+  ],
+  "encoded_columns": 32,
+  "classes": [
+    "ARP_poisioning",
+    "DDOS_Slowloris",
+    "DOS_SYN_Hping",
+    "MQTT_Publish",
+    "Metasploit_Brute_Force_SSH",
+    "NMAP_FIN_SCAN",
+    "NMAP_OS_DETECTION",
+    "NMAP_TCP_scan",
+    "NMAP_UDP_SCAN",
+    "NMAP_XMAS_TREE_SCAN",
+    "Thing_Speak",
+    "Wipro_bulb"
+  ],
+  "cv_dedup_repeated": {
+    "n_signatures": 23822,
+    "folds": 15,
+    "seeds": [
+      42,
+      7,
+      123
+    ],
+    "n_splits": 5,
+    "summary": [
+      {
+        "model": "rf 23 (30 trees)",
+        "mean": 0.8916,
+        "std": 0.0051
+      },
+      {
+        "model": "vote",
+        "mean": 0.8931,
+        "std": 0.0048
+      },
+      {
+        "model": "xgboost 23",
+        "mean": 0.8914,
+        "std": 0.0049
+      }
+    ]
+  },
+  "rare_class_experiment": {
+    "rare_classes": [
+      "Metasploit_Brute_Force_SSH",
+      "NMAP_FIN_SCAN",
+      "DDOS_Slowloris"
+    ],
+    "summary": [
+      {
+        "model": "rf balanced",
+        "macro_f1": 0.8927,
+        "recall_Metasploit_Brute_Force_SSH": 0.8571,
+        "recall_NMAP_FIN_SCAN": 0.0,
+        "recall_DDOS_Slowloris": 0.9267
+      },
+      {
+        "model": "vote balanced",
+        "macro_f1": 0.8894,
+        "recall_Metasploit_Brute_Force_SSH": 0.8571,
+        "recall_NMAP_FIN_SCAN": 0.0,
+        "recall_DDOS_Slowloris": 0.9336
+      },
+      {
+        "model": "xgb balanced",
+        "macro_f1": 0.8831,
+        "recall_Metasploit_Brute_Force_SSH": 0.8476,
+        "recall_NMAP_FIN_SCAN": 0.0,
+        "recall_DDOS_Slowloris": 0.928
+      }
+    ]
+  },
+  "cv_grouped": {
+    "n_flows": 122782,
+    "n_splits": 5,
+    "summary": [
+      {
+        "model": "rf 23 (30 trees)",
+        "mean": 0.8814,
+        "std": 0.0226
+      },
+      {
+        "model": "vote",
+        "mean": 0.8844,
+        "std": 0.021
+      },
+      {
+        "model": "xgboost 23",
+        "mean": 0.8831,
+        "std": 0.0196
+      }
+    ]
+  },
+  "port_service_ablation": {
+    "encoded_columns_with": 32,
+    "encoded_columns_without": 21,
+    "vote_macro_f1_with_mean": 0.8931,
+    "vote_macro_f1_without_mean": 0.89,
+    "delta_mean": -0.0031
+  },
+  "calibration_holdout": [
+    {
+      "model": "xgboost 23",
+      "brier": 0.0214,
+      "log_loss": 0.0515,
+      "ece": 0.0054,
+      "accuracy": 0.9866,
+      "mean_confidence": 0.9911
+    },
+    {
+      "model": "rf 23 (30 trees)",
+      "brier": 0.0242,
+      "log_loss": 0.1601,
+      "ece": 0.0014,
+      "accuracy": 0.9845,
+      "mean_confidence": 0.9841
+    },
+    {
+      "model": "vote",
+      "brier": 0.0209,
+      "log_loss": 0.0517,
+      "ece": 0.0026,
+      "accuracy": 0.9864,
+      "mean_confidence": 0.9866
+    }
+  ]
+}

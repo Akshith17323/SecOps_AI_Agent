@@ -15,6 +15,8 @@ models/*
 !models/3_xgboost.ipynb
 !models/4_random_forest.ipynb
 !models/5_voting_ensemble.ipynb
+!models/6_cross_validation.ipynb
+!models/metrics.json
 AGENTS.md
 CLAUDE.md
 docs/issues.md
