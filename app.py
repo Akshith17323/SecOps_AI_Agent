@@ -1,0 +1,170 @@
+"""Operations Console: replay labelled RT-IoT2022 holdout flows through the production vote.
+
+Run from the repo root:  streamlit run app.py
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import streamlit as st
+
+from src.config import MODELS_DIR
+from src.inference import load_predictor
+from src.preprocessing import BENIGN, TARGET, THREAT_MAP, TEST_PATH
+
+METRICS_PATH = Path(MODELS_DIR) / "metrics.json"
+SOURCES = ["Mixed holdout sample", "Attack traffic only", "Normal traffic only", "Single class"]
+
+
+@st.cache_resource
+def get_predictor():
+    return load_predictor()
+
+
+@st.cache_data
+def load_holdout() -> pd.DataFrame:
+    return pd.read_parquet(TEST_PATH)
+
+
+@st.cache_data
+def load_metrics() -> dict:
+    return json.loads(METRICS_PATH.read_text())
+
+
+def traffic_pool(holdout: pd.DataFrame, source: str, single_class: str) -> pd.DataFrame:
+    categories = holdout[TARGET].map(THREAT_MAP)
+    if source == "Attack traffic only":
+        return holdout[categories != BENIGN]
+    if source == "Normal traffic only":
+        return holdout[categories == BENIGN]
+    if source == "Single class":
+        return holdout[holdout[TARGET] == single_class]
+    return holdout
+
+
+def render_simulator(predictor) -> None:
+    holdout = load_holdout()
+    classes = sorted(holdout[TARGET].unique())
+
+    c1, c2, c3 = st.columns([2, 2, 2])
+    source = c1.selectbox("Traffic source", SOURCES)
+    single_class = c2.selectbox(
+        "Class (used for 'Single class')", classes, disabled=source != "Single class"
+    )
+    pool = traffic_pool(holdout, source, single_class)
+    max_flows = min(200, len(pool))
+    if max_flows <= 1:
+        n_flows = len(pool)
+        c3.caption(f"{len(pool)} flow available")
+    else:
+        n_flows = c3.slider("Flows to replay", 1, max_flows, min(25, max_flows))
+
+    if "sample_seed" not in st.session_state:
+        st.session_state.sample_seed = 0
+    if st.button("Draw new sample"):
+        st.session_state.sample_seed += 1
+    if len(pool) < n_flows:
+        st.caption(f"Only {len(pool)} labelled flows match this filter; replaying all of them.")
+
+    flows = pool.sample(n=min(n_flows, len(pool)), random_state=st.session_state.sample_seed).reset_index(drop=True)
+
+    started = time.perf_counter()
+    proba = predictor.predict_proba(flows)
+    elapsed = time.perf_counter() - started
+
+    predicted = np.asarray(predictor.classes)[proba.argmax(axis=1)]
+    truth = flows[TARGET].to_numpy()
+    table = pd.DataFrame(
+        {
+            "Predicted": predicted,
+            "Threat category": [THREAT_MAP[c] for c in predicted],
+            "Confidence": proba.max(axis=1).round(3),
+            "True label": truth,
+            "Match": predicted == truth,
+        }
+    )
+    flagged = table["Threat category"] != BENIGN
+
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Flows replayed", len(table))
+    m2.metric("Flagged as attacks", int(flagged.sum()))
+    m3.metric("Attacks in sample", int(sum(THREAT_MAP[t] != BENIGN for t in truth)))
+    m4.metric("Latency per flow", f"{elapsed / len(table) * 1000:.2f} ms")
+    st.caption(f"Model matched the true label on {int(table['Match'].sum())} of {len(table)} flows. "
+               "Flows are encoded and scored in one batch; per-flow time includes the batch encode.")
+
+    st.subheader("Replayed traffic")
+    st.dataframe(table, hide_index=True, width="stretch")
+
+    st.subheader("Alerts")
+    alerts = table[flagged].sort_values("Confidence", ascending=False)
+    if alerts.empty:
+        st.success("No attacks flagged in this sample.")
+    else:
+        st.warning(f"{len(alerts)} flow(s) flagged as attacks.")
+        st.dataframe(alerts, hide_index=True, width="stretch")
+        counts = alerts["Threat category"].value_counts()
+        st.caption("Flagged by threat category: " + ", ".join(f"{k}: {v}" for k, v in counts.items()))
+
+
+def render_model_health() -> None:
+    try:
+        metrics = load_metrics()
+    except FileNotFoundError:
+        st.info("models/metrics.json is missing. Run models/6_cross_validation.ipynb to build it.")
+        return
+
+    st.subheader("Production model")
+    st.write(
+        f"Bundle: `{metrics['production_bundle']}` · "
+        f"{len(metrics['features'])} base features → {metrics['encoded_columns']} encoded columns · "
+        f"{len(metrics['classes'])} classes · built {metrics['bundle_created_utc']}"
+    )
+
+    st.subheader("Repeated 5-fold CV macro-F1 (deduplicated signatures)")
+    st.dataframe(pd.DataFrame(metrics["cv_dedup_repeated"]["summary"]), hide_index=True, width="stretch")
+
+    st.subheader("Grouped 5-fold CV macro-F1 (all flows)")
+    st.dataframe(pd.DataFrame(metrics["cv_grouped"]["summary"]), hide_index=True, width="stretch")
+
+    st.subheader("Holdout calibration")
+    st.dataframe(pd.DataFrame(metrics["calibration_holdout"]), hide_index=True, width="stretch")
+
+    st.subheader("Port/service ablation")
+    ablation = metrics["port_service_ablation"]
+    st.write(
+        f"Vote macro-F1 mean with port/service: {ablation['vote_macro_f1_with_mean']} "
+        f"({ablation['encoded_columns_with']} encoded columns) · without: "
+        f"{ablation['vote_macro_f1_without_mean']} ({ablation['encoded_columns_without']} encoded columns) · "
+        f"delta {ablation['delta_mean']}"
+    )
+
+    st.subheader("Rare-class weighting check")
+    st.dataframe(pd.DataFrame(metrics["rare_class_experiment"]["summary"]), hide_index=True, width="stretch")
+
+
+def main() -> None:
+    st.set_page_config(page_title="SecOps Operations Console", layout="wide")
+    st.title("SecOps Operations Console")
+    st.caption("Replay labelled RT-IoT2022 holdout flows through the production soft-voting ensemble.")
+
+    try:
+        predictor = get_predictor()
+    except Exception as exc:  # missing bundle, stale preprocessor, broken artifact
+        st.error(f"Could not load the production model: {exc}")
+        st.stop()
+
+    simulator_tab, health_tab = st.tabs(["Traffic simulator", "Model health"])
+    with simulator_tab:
+        render_simulator(predictor)
+    with health_tab:
+        render_model_health()
+
+
+if __name__ == "__main__":
+    main()

@@ -116,4 +116,14 @@ proba = predictor.predict_proba(raw_flows)  # rows x 12 aligned to predictor.cla
 
 `models/voting_23.joblib` is a build output of `models/5_voting_ensemble.ipynb`. Raw single-row encoding costs ~2.35 ms, while model inference is ~0.94 ms per flow (6.3 µs/flow batched); the app should encode flows in batches to stay under the 2 ms per-flow SLA.
 
+### 6. Operations Console
+
+Run the Streamlit dashboard from the repo root:
+
+```bash
+streamlit run app.py
+```
+
+The app loads the production model through `src/inference.py` and replays labelled holdout flows from `data/processed/test.parquet` (mixed, attack-only, normal-only, or one class). It shows the predicted class, threat category and confidence per flow, an alerts panel, measured latency per flow, and the model metrics from `models/metrics.json`.
+
 
