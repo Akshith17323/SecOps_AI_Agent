@@ -124,6 +124,6 @@ Run the Streamlit dashboard from the repo root:
 streamlit run app.py
 ```
 
-The app loads the production model through `src/inference.py` and replays labelled holdout flows from `data/processed/test.parquet` (mixed, attack-only, normal-only, or one class). It shows the predicted class, threat category and confidence per flow, an alerts panel, measured latency per flow, and the model metrics from `models/metrics.json`.
+The app loads the production model through `src/inference.py` and replays labelled holdout flows from `data/processed/test.parquet` (mixed, attack-only, normal-only, or one class). It shows the predicted class, threat category, severity, response playbook and review flag per flow, an alerts panel, measured latency per flow, and the model metrics from `models/metrics.json`. The severity/playbook mapping lives in `src/triage.py`.
 
 
