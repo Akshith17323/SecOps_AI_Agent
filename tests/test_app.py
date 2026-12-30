@@ -21,6 +21,12 @@ class TestOperationsConsole(unittest.TestCase):
         self.assertEqual(at.metric[0].label, "Flows replayed")
         self.assertEqual(at.metric[0].value, "25")
 
+    def test_replayed_table_includes_triage_columns(self):
+        at = self._app()
+        columns = list(at.dataframe[0].value.columns)
+        for column in ("Severity", "Playbook", "Needs review"):
+            self.assertIn(column, columns)
+
     def test_single_flow_filter_replays_without_error(self):
         at = self._app()
         at.selectbox[0].set_value("Single class").run()

@@ -16,6 +16,7 @@ import streamlit as st
 from src.config import MODELS_DIR
 from src.inference import load_predictor
 from src.preprocessing import BENIGN, TARGET, THREAT_MAP, TEST_PATH
+from src.triage import triage
 
 METRICS_PATH = Path(MODELS_DIR) / "metrics.json"
 SOURCES = ["Mixed holdout sample", "Attack traffic only", "Normal traffic only", "Single class"]
@@ -77,13 +78,18 @@ def render_simulator(predictor) -> None:
     proba = predictor.predict_proba(flows)
     elapsed = time.perf_counter() - started
 
+    scores = proba.max(axis=1)
     predicted = np.asarray(predictor.classes)[proba.argmax(axis=1)]
+    incidents = [triage(c, s) for c, s in zip(predicted, scores)]
     truth = flows[TARGET].to_numpy()
     table = pd.DataFrame(
         {
             "Predicted": predicted,
-            "Threat category": [THREAT_MAP[c] for c in predicted],
-            "Confidence": proba.max(axis=1).round(3),
+            "Threat category": [i.category for i in incidents],
+            "Severity": [i.severity for i in incidents],
+            "Playbook": [i.action or "none" for i in incidents],
+            "Needs review": [i.needs_review for i in incidents],
+            "Confidence": scores.round(3),
             "True label": truth,
             "Match": predicted == truth,
         }
