@@ -9,14 +9,17 @@ import json
 import time
 from pathlib import Path
 
+from dataclasses import asdict
+
 import numpy as np
 import pandas as pd
 import streamlit as st
 
+from src.agent import AuditLog, open_incident, review
 from src.config import MODELS_DIR
 from src.inference import load_predictor
 from src.preprocessing import BENIGN, TARGET, THREAT_MAP, TEST_PATH
-from src.triage import triage
+from src.triage import REVIEW_THRESHOLD
 
 METRICS_PATH = Path(MODELS_DIR) / "metrics.json"
 SOURCES = ["Mixed holdout sample", "Attack traffic only", "Normal traffic only", "Single class"]
@@ -80,15 +83,32 @@ def render_simulator(predictor) -> None:
 
     scores = proba.max(axis=1)
     predicted = np.asarray(predictor.classes)[proba.argmax(axis=1)]
-    incidents = [triage(c, s) for c, s in zip(predicted, scores)]
     truth = flows[TARGET].to_numpy()
+
+    replay_key = (source, single_class, st.session_state.sample_seed, len(pool), n_flows)
+    if st.session_state.get("replay_key") != replay_key:
+        audit = AuditLog()
+        records = [
+            open_incident(
+                cls, score, audit, incident_id=f"INC-{st.session_state.sample_seed:04d}-{i:03d}"
+            )
+            for i, (cls, score) in enumerate(zip(predicted, scores))
+        ]
+        st.session_state.replay_key = replay_key
+        st.session_state.records = records
+        st.session_state.audit = audit
+    records = st.session_state.records
+    audit = st.session_state.audit
+
     table = pd.DataFrame(
         {
+            "Incident": [r.incident_id for r in records],
             "Predicted": predicted,
-            "Threat category": [i.category for i in incidents],
-            "Severity": [i.severity for i in incidents],
-            "Playbook": [i.action or "none" for i in incidents],
-            "Needs review": [i.needs_review for i in incidents],
+            "Threat category": [r.category for r in records],
+            "Severity": [r.severity for r in records],
+            "Playbook": [r.action or "none" for r in records],
+            "Status": [r.status for r in records],
+            "Needs review": [r.status == "awaiting_review" for r in records],
             "Confidence": scores.round(3),
             "True label": truth,
             "Match": predicted == truth,
@@ -116,6 +136,44 @@ def render_simulator(predictor) -> None:
         st.dataframe(alerts, hide_index=True, width="stretch")
         counts = alerts["Threat category"].value_counts()
         st.caption("Flagged by threat category: " + ", ".join(f"{k}: {v}" for k, v in counts.items()))
+
+    st.subheader("Review queue")
+    pending = [r for r in records if r.status == "awaiting_review"]
+    if not pending:
+        st.success("No incidents waiting for human review.")
+    else:
+        st.warning(
+            f"{len(pending)} disruptive action(s) held for human approval "
+            f"(confidence below {REVIEW_THRESHOLD:.0%})."
+        )
+        for rec in pending:
+            with st.container(border=True):
+                st.markdown(
+                    f"**{rec.incident_id}** — {rec.predicted_class} · confidence {rec.confidence:.3f} · "
+                    f"action `{rec.action}`"
+                )
+                st.write(rec.summary)
+                for step in rec.steps:
+                    st.write(f"- {step}")
+                c1, c2, _ = st.columns([1, 1, 4])
+                decision = None
+                if c1.button("Approve action", key=f"approve_{rec.incident_id}"):
+                    decision = True
+                if c2.button("Reject action", key=f"reject_{rec.incident_id}"):
+                    decision = False
+                if decision is not None:
+                    st.session_state.records[records.index(rec)] = review(rec, decision, audit)
+                    st.rerun()
+
+    st.subheader("Audit trail")
+    if audit.events:
+        st.dataframe(
+            pd.DataFrame([asdict(event) for event in audit.events]),
+            hide_index=True,
+            width="stretch",
+        )
+    else:
+        st.caption("No audit events yet.")
 
 
 def render_model_health() -> None:
