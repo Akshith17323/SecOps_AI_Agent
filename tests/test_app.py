@@ -24,8 +24,17 @@ class TestOperationsConsole(unittest.TestCase):
     def test_replayed_table_includes_triage_columns(self):
         at = self._app()
         columns = list(at.dataframe[0].value.columns)
-        for column in ("Severity", "Playbook", "Needs review"):
+        for column in ("Incident", "Severity", "Playbook", "Status", "Needs review"):
             self.assertIn(column, columns)
+
+    def test_review_queue_and_audit_trail_render(self):
+        at = self._app()
+        subheaders = [s.value for s in at.subheader]
+        self.assertIn("Review queue", subheaders)
+        self.assertIn("Audit trail", subheaders)
+        audits = [df.value for df in at.dataframe if "event" in df.value.columns]
+        self.assertEqual(len(audits), 1)
+        self.assertIn("opened", set(audits[0]["event"]))
 
     def test_single_flow_filter_replays_without_error(self):
         at = self._app()
