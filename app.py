@@ -7,19 +7,19 @@ from __future__ import annotations
 
 import json
 import time
-from pathlib import Path
-
 from dataclasses import asdict
+from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import streamlit as st
 
-from src.agent import AuditLog, open_incident, review
+from src.agent import AuditLog, IncidentRecord, open_incident, review
 from src.config import MODELS_DIR
 from src.inference import load_predictor
 from src.preprocessing import BENIGN, TARGET, THREAT_MAP, TEST_PATH
-from src.triage import REVIEW_THRESHOLD
+from src.triage import REVIEW_THRESHOLD, SEVERITIES
 
 METRICS_PATH = Path(MODELS_DIR) / "metrics.json"
 SOURCES = ["Mixed holdout sample", "Attack traffic only", "Normal traffic only", "Single class"]
@@ -49,6 +49,53 @@ def traffic_pool(holdout: pd.DataFrame, source: str, single_class: str) -> pd.Da
     if source == "Single class":
         return holdout[holdout[TARGET] == single_class]
     return holdout
+
+
+def display_name(value: str) -> str:
+    return value.replace("_", " ").capitalize()
+
+
+@st.fragment
+def render_incidents(table: pd.DataFrame, records: list[IncidentRecord], audit: AuditLog) -> None:
+    left, right = st.columns(2)
+    levels = [level for level in SEVERITIES if level in table["Severity"].values]
+    severities = left.multiselect("Severity", levels, placeholder="All severities", key="incident_severity")
+    statuses = right.multiselect(
+        "Status", sorted(table["Status"].unique()), format_func=display_name,
+        placeholder="All statuses", key="incident_status",
+    )
+    visible = table
+    if severities:
+        visible = visible[visible["Severity"].isin(severities)]
+    if statuses:
+        visible = visible[visible["Status"].isin(statuses)]
+    if visible.empty:
+        st.info("No incidents match these filters. Clear a filter to see more incidents.")
+        return
+
+    st.caption(f"Showing {len(visible)} of {len(table)} incidents. Select a row to inspect its playbook and timeline.")
+    selection = st.dataframe(
+        visible, hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row-required"
+    ).selection
+    # Streamlit returns a position in the filtered table; its index still points to the original flow.
+    rec = records[visible.index[selection.rows[0]]]
+    with st.container(border=True):
+        details, timeline = st.columns(2)
+        details.markdown(f"**{rec.incident_id}** · {display_name(rec.status)} · Blast radius: **{rec.blast_radius}**")
+        details.write(rec.summary)
+        if rec.steps:
+            details.markdown(f"**Playbook** · `{rec.action}`")
+            details.markdown("\n".join(f"1. {step}" for step in rec.steps))
+        else:
+            details.caption("No playbook required.")
+
+        timeline.markdown("**Audit timeline** · UTC")
+        for event in audit.events:
+            if event.incident_id == rec.incident_id:
+                when = datetime.fromisoformat(event.timestamp)
+                timeline.markdown(f"`{when:%Y-%m-%d %H:%M:%S}` {display_name(event.event)}")
+                if event.detail != rec.summary:
+                    timeline.caption(event.detail)
 
 
 def render_simulator(predictor) -> None:
@@ -125,7 +172,7 @@ def render_simulator(predictor) -> None:
                "Flows are encoded and scored in one batch; per-flow time includes the batch encode.")
 
     st.subheader("Replayed traffic")
-    st.dataframe(table, hide_index=True, width="stretch")
+    render_incidents(table, records, audit)
 
     st.subheader("Alerts")
     alerts = table[flagged].sort_values("Confidence", ascending=False)

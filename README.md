@@ -126,6 +126,7 @@ streamlit run app.py
 
 The app loads the production model through `src/inference.py` and replays labelled holdout flows from `data/processed/test.parquet` (mixed, attack-only, normal-only, or one class). It shows the predicted class, threat category, severity, response playbook and review flag per flow, an alerts panel, measured latency per flow, and the model metrics from `models/metrics.json`. The severity/playbook mapping lives in `src/triage.py`.
 
-`src/agent.py` builds an audit-ready incident record for each prediction: templated summary, action status, simulated `block_ip`/`isolate_port`/`monitor` actions, a review queue for disruptive actions below the 0.95 confidence gate (`Approve action` / `Reject action`), and an in-memory audit trail. Actions are simulated only — no LLM narrative and no real firewall calls yet.
+Under **Replayed traffic**, filter by **Severity** and **Status**, then select a row to see its incident summary, blast radius, playbook steps and audit timeline in UTC. Filters apply only to this table. The metrics, alerts, review queue and full audit trail cover the entire replay.
 
+`src/agent.py` builds an audit-ready incident record for each prediction: templated summary, action status, simulated `block_ip`/`isolate_port`/`monitor` actions, a review queue for disruptive actions below the 0.95 confidence gate (`Approve action` / `Reject action`), and an in-memory audit trail. Actions are simulated only — no LLM narrative and no real firewall calls yet.
 
